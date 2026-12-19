@@ -1,0 +1,92 @@
+nextflow_function {
+
+    name "SILAC input metadata"
+    script "../main.nf"
+    function "create_meta_channel"
+    tag "create_input_channel"
+
+    [
+        [name: 'accept SILAC', label: 'SILAC'],
+        [
+            name: 'accept distinct SILAC acquisition',
+            label: 'SILAC',
+            previousLabel: 'SILAC',
+            seenRuns: ['other_run']
+        ],
+        [
+            name: 'reject duplicate SILAC acquisition',
+            label: 'SILAC',
+            previousLabel: 'SILAC',
+            seenRuns: ['main'],
+            error: 'Duplicate SILAC'
+        ],
+        [
+            name: 'reject SILAC after LFQ',
+            label: 'SILAC',
+            previousLabel: 'label free',
+            error: 'only one label type per design'
+        ],
+        [
+            name: 'reject LFQ after SILAC',
+            label: 'label free',
+            previousLabel: 'SILAC',
+            error: 'only one label type per design'
+        ],
+        [
+            name: 'reject SILAC after TMT',
+            label: 'SILAC',
+            previousLabel: 'tmt10plex',
+            error: 'only one label type per design'
+        ],
+        [
+            name: 'reject unsupported label',
+            label: 'unknown',
+            error: 'Unsupported quantification type'
+        ],
+    ].each { example ->
+
+        test(example.name) {
+
+            when {
+                params {
+                    root_folder = null
+                    search_engines = 'comet'
+                }
+
+                function {
+                    """
+                    input[0] = [
+                        URI: "${projectDir}/main.nf",
+                        'Proteomics Data Acquisition Method': 'data-dependent acquisition',
+                        DissociationMethod: 'BEAM-TYPE COLLISION-INDUCED DISSOCIATION',
+                        Label: ${example.label.inspect()},
+                        Enzyme: 'Trypsin',
+                        FixedModifications: 'Carbamidomethyl (C)',
+                        VariableModifications: 'Oxidation (M)'
+                    ]
+                    input[1] = [] as Set
+                    input[2] = ${(example.seenRuns ?: []).inspect()} as Set
+                    input[3] = [
+                        labelling_type: ${(example.previousLabel ?: '').inspect()},
+                        experiment_id: 'test.sdrf.tsv'
+                    ]
+                    """
+                }
+            }
+
+            then {
+                if (example.error) {
+                    assert function.failed
+                    assert (function.stdout + function.stderr).any {
+                        it.contains(example.error)
+                    }
+                } else {
+                    assert function.success
+                    assert function.result[0].labelling_type == 'SILAC'
+                    assert function.result[0].mzml_id == 'main'
+                    assert function.result[0].enzyme == 'Trypsin'
+                }
+            }
+        }
+    }
+}

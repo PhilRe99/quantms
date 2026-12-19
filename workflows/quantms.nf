@@ -57,6 +57,11 @@ workflow QUANTMS {
     )
     ch_versions = ch_versions.mix(CREATE_INPUT_CHANNEL.out.versions)
 
+    // Temporary guard until the SILAC workflow is implemented
+    CREATE_INPUT_CHANNEL.out.ch_meta_config_silac.subscribe {
+        error("SILAC quantification is not yet implemented.")
+    }
+
     //
     // SUBWORKFLOW: File preparation
     //

@@ -33,14 +33,19 @@ workflow CREATE_INPUT_CHANNEL {
         .branch { item ->
             ch_meta_config_iso: item[0].labelling_type.contains("tmt") || item[0].labelling_type.contains("itraq")
             ch_meta_config_lfq: item[0].labelling_type.contains("label free")
+            ch_meta_config_silac: item[0].labelling_type.contains("SILAC")
         }
         .set { result }
+
     ch_meta_config_iso = result.ch_meta_config_iso
     ch_meta_config_lfq = result.ch_meta_config_lfq
+    ch_meta_config_silac = result.ch_meta_config_silac
 
     emit:
     ch_meta_config_iso // [meta, [spectra_files ]]
     ch_meta_config_lfq // [meta, [spectra_files ]]
+    ch_meta_config_silac // [meta, [spectra_files ]]
+    ch_sdrf_config = ch_config
     ch_expdesign
     versions = ch_versions
 }
@@ -197,7 +202,8 @@ def create_meta_channel(LinkedHashMap row, enzymes, files, wrapper) {
     }
 
     if (wrapper.labelling_type.equals("")) {
-        if (meta.labelling_type.contains("tmt") || meta.labelling_type.contains("itraq") || meta.labelling_type.contains("label free")) {
+        if (meta.labelling_type.contains("tmt") || meta.labelling_type.contains("itraq") ||
+            meta.labelling_type.contains("label free") || meta.labelling_type.contains("SILAC")) {
             wrapper.labelling_type = meta.labelling_type
         }
         else {
@@ -223,6 +229,13 @@ def create_meta_channel(LinkedHashMap row, enzymes, files, wrapper) {
             exit(1)
         }
         files += filestr
+    }
+
+    else if (wrapper.labelling_type.contains("SILAC")) {
+        if (!files.add(meta.mzml_id)) {
+            log.error("Duplicate SILAC acquisition '${meta.mzml_id}'. Each acquisition must occur only once")
+            exit(1)
+        }
     }
 
     return [meta, filestr]
