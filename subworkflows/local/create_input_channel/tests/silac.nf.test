@@ -6,19 +6,56 @@ nextflow_function {
     tag "create_input_channel"
 
     [
-        [name: 'accept SILAC', label: 'SILAC'],
+        [name: 'accept SILAC', label: 'SILAC', expectedSdrfFilename: 'run1.raw'],
         [
             name: 'accept distinct SILAC acquisition',
             label: 'SILAC',
             previousLabel: 'SILAC',
-            seenRuns: ['other_run']
+            seenRuns: ['other_run'],
+            seenFilenames: ['other_run.raw'],
+            expectedSdrfFilename: 'run1.raw'
+        ],
+        [
+            name: 'trim SILAC sdrf_filename when URI differs',
+            label: 'SILAC',
+            filename: '  local_run.raw  ',
+            expectedSdrfFilename: 'local_run.raw'
+        ],
+        [
+            name: 'preserve SILAC sdrf_filename with root_folder and local_input_type',
+            label: 'SILAC',
+            useRootFolder: true,
+            localInputType: 'nf',
+            filename: 'main.raw',
+            expectedSdrfFilename: 'main.raw'
+        ],
+        [
+            name: 'reject missing SILAC Filename',
+            label: 'SILAC',
+            filename: null,
+            error: "Missing or empty required SDRF column 'Filename'"
+        ],
+        [
+            name: 'reject blank SILAC Filename',
+            label: 'SILAC',
+            filename: '   ',
+            error: "Missing or empty required SDRF column 'Filename'"
         ],
         [
             name: 'reject duplicate SILAC acquisition',
             label: 'SILAC',
             previousLabel: 'SILAC',
             seenRuns: ['main'],
-            error: 'Duplicate SILAC'
+            error: 'Duplicate SILAC acquisition'
+        ],
+        [
+            name: 'reject duplicate SILAC sdrf_filename with distinct URI',
+            label: 'SILAC',
+            previousLabel: 'SILAC',
+            seenRuns: ['other_run'],
+            seenFilenames: ['run1.raw'],
+            filename: 'run1.raw',
+            error: 'Duplicate SILAC SDRF filename'
         ],
         [
             name: 'reject SILAC after LFQ',
@@ -43,20 +80,37 @@ nextflow_function {
             label: 'unknown',
             error: 'Unsupported quantification type'
         ],
+        [
+            name: 'do not populate sdrf_filename for LFQ',
+            label: 'label free sample',
+            filename: 'run1.raw',
+            expectedLabel: 'label free sample',
+            expectNoSdrfFilename: true
+        ],
+        [
+            name: 'do not populate sdrf_filename for TMT',
+            label: 'tmt10plex',
+            filename: 'run1.raw',
+            expectedLabel: 'tmt10plex',
+            expectNoSdrfFilename: true
+        ],
     ].each { example ->
 
         test(example.name) {
 
             when {
                 params {
-                    root_folder = null
+                    root_folder = example.useRootFolder ? "${projectDir}" : null
+                    local_input_type = example.containsKey('localInputType') ? example.localInputType : 'mzML'
                     search_engines = 'comet'
                 }
 
                 function {
+                    def filenameValue = example.containsKey('filename') ? example.filename : 'run1.raw'
                     """
                     input[0] = [
                         URI: "${projectDir}/main.nf",
+                        Filename: ${filenameValue.inspect()},
                         'Proteomics Data Acquisition Method': 'data-dependent acquisition',
                         DissociationMethod: 'BEAM-TYPE COLLISION-INDUCED DISSOCIATION',
                         Label: ${example.label.inspect()},
@@ -68,7 +122,8 @@ nextflow_function {
                     input[2] = ${(example.seenRuns ?: []).inspect()} as Set
                     input[3] = [
                         labelling_type: ${(example.previousLabel ?: '').inspect()},
-                        experiment_id: 'test.sdrf.tsv'
+                        experiment_id: 'test.sdrf.tsv',
+                        silac_filenames: ${(example.seenFilenames ?: []).inspect()} as Set
                     ]
                     """
                 }
@@ -82,9 +137,14 @@ nextflow_function {
                     }
                 } else {
                     assert function.success
-                    assert function.result[0].labelling_type == 'SILAC'
+                    assert function.result[0].labelling_type == (example.expectedLabel ?: 'SILAC')
                     assert function.result[0].mzml_id == 'main'
                     assert function.result[0].enzyme == 'Trypsin'
+                    if (example.expectNoSdrfFilename) {
+                        assert !function.result[0].containsKey('sdrf_filename')
+                    } else {
+                        assert function.result[0].sdrf_filename == example.expectedSdrfFilename
+                    }
                 }
             }
         }

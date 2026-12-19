@@ -232,10 +232,23 @@ def create_meta_channel(LinkedHashMap row, enzymes, files, wrapper) {
     }
 
     else if (wrapper.labelling_type.contains("SILAC")) {
+        def sdrfFilename = row.Filename?.toString()?.trim()
+        if (!sdrfFilename) {
+            log.error("ERROR: Missing or empty required SDRF column 'Filename' for SILAC file '${filestr}'")
+            exit(1)
+        }
         if (!files.add(meta.mzml_id)) {
             log.error("Duplicate SILAC acquisition '${meta.mzml_id}'. Each acquisition must occur only once")
             exit(1)
         }
+        if (wrapper.silac_filenames == null) {
+            wrapper.silac_filenames = [] as Set
+        }
+        if (!wrapper.silac_filenames.add(sdrfFilename)) {
+            log.error("Duplicate SILAC SDRF filename '${sdrfFilename}'. Each acquisition must occur only once")
+            exit(1)
+        }
+        meta.sdrf_filename = sdrfFilename
     }
 
     return [meta, filestr]

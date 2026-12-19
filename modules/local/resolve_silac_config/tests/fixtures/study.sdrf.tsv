@@ -1,0 +1,5 @@
+comment[data file]	comment[label]
+run1.raw	SILAC light
+run1.raw	SILAC heavy
+run2.raw	SILAC light
+run2.raw	SILAC heavy

@@ -1,0 +1,47 @@
+nextflow_process {
+
+    name "Test experiment-wide SILAC chemistry resolution"
+    script "../main.nf"
+    process "RESOLVE_SILAC_CONFIG"
+    tag "silac"
+
+    test("Resolve two duplex acquisitions in one task") {
+
+        when {
+            process {
+                """
+                input[0] = file('${projectDir}/modules/local/resolve_silac_config/tests/fixtures/openms.tsv')
+                input[1] = file('${projectDir}/modules/local/resolve_silac_config/tests/fixtures/experimental_design.tsv')
+                input[2] = file('${projectDir}/modules/local/resolve_silac_config/tests/fixtures/study.sdrf.tsv')
+                input[3] = file('${projectDir}/assets/silac_chemistry.json')
+                input[4] = 'Oxidation (M)'
+                input[5] = true
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            assert process.out.silac_config.size() == 1
+            assert process.out.chemistry.size() == 1
+            assert process.out.versions.size() == 1
+
+            def config = new groovy.json.JsonSlurper().parse(
+                new File(process.out.silac_config[0].toString())
+            )
+
+            assert config.keySet() == (['run1.raw', 'run2.raw'] as Set)
+
+            config.values().each { run ->
+                assert run.fixed_modifications == 'Carbamidomethyl (C)'
+                assert run.variable_modifications.startsWith('Oxidation (M),')
+                assert run.binary_modifications == [0, 1, 1]
+                assert run.ffm_labels == '[][Lys8,Arg10]'
+                assert run.chemistry_source == 'chemistry_file_unchecked'
+            }
+
+            assert new File(process.out.chemistry[0].toString()).text ==
+                new File("${projectDir}/assets/silac_chemistry.json").text
+        }
+    }
+}

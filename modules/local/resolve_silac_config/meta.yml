@@ -1,0 +1,48 @@
+name: resolve_silac_config
+description: Resolve and validate experiment-wide SILAC chemistry.
+keywords:
+  - SILAC
+  - proteomics
+  - OpenMS
+tools:
+  - python:
+      description: Python interpreter used to resolve SILAC metadata.
+      homepage: https://www.python.org/
+input:
+  - openms_data:
+      type: file
+      description: Parsed OpenMS search configuration.
+      pattern: "*.tsv"
+  - experimental_design:
+      type: file
+      description: OpenMS experimental design.
+      pattern: "*.tsv"
+  - sdrf:
+      type: file
+      description: Validated SDRF metadata.
+      pattern: "*.sdrf.tsv"
+  - chemistry_file:
+      type: file
+      description: SILAC isotope chemistry definition.
+      pattern: "*.json"
+  - fallback_variable_mods:
+      type: string
+      description: Fallback variable modifications.
+  - allow_undeclared_labels:
+      type: boolean
+      description: Allow explicitly configured but undeclared isotope labels.
+output:
+  - silac_config:
+      type: file
+      description: Resolved SILAC configuration indexed by SDRF filename.
+      pattern: "silac_config.json"
+  - chemistry:
+      type: file
+      description: Archived SILAC chemistry definition.
+      pattern: "silac_chemistry.json"
+  - versions:
+      type: file
+      description: File containing software versions.
+      pattern: "versions.yml"
+authors:
+  - "@PhilRe99"
