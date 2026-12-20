@@ -1,0 +1,65 @@
+nextflow_function {
+    name "Comet binary modification arguments"
+    script "../main.nf"
+    function "comet_binary_args"
+
+    tag "comet"
+
+    [
+        [
+            name: 'Omit binary modifications when not supplied',
+            mods: 'Oxidation (M)',
+            expected: ''
+        ],
+        [
+            name: 'Accept duplex SILAC modifications',
+            mods: 'Oxidation (M),Label:13C(6)15N(2) (K),Label:13C(6)15N(4) (R)',
+            groups: [0, 1, 1],
+            expected: ' -binary_modifications 0 1 1'
+        ],
+        [
+            name: 'Accept triplex SILAC modifications',
+            mods: 'Oxidation (M),Label:2H(4) (K),Label:13C(6) (R),Label:13C(6)15N(2) (K),Label:13C(6)15N(4) (R)',
+            groups: [0, 1, 1, 2, 2],
+            expected: ' -binary_modifications 0 1 1 2 2'
+        ],
+        [
+            name: 'Reject mismatched modification groups',
+            mods: 'Oxidation (M)',
+            groups: [0, 1],
+            error: 'Comet binary modifications must match variable modifications'
+        ],
+        [
+            name: 'Reject negative modification groups',
+            mods: 'Oxidation (M)',
+            groups: [-1],
+            error: 'Comet binary modification groups must be non-negative integers'
+        ]
+    ].each { example ->
+        test(example.name) {
+            when {
+                function {
+                    def groups = example.containsKey('groups') ?
+                        ", binarymodifications: ${example.groups.inspect()}" : ''
+
+                    """
+                    input[0] = [
+                        mzml_id: 'run1',
+                        variablemodifications: ${example.mods.inspect()}${groups}
+                    ]
+                    """
+                }
+            }
+
+            then {
+                if (example.error) {
+                    assert function.failed
+                    assert function.stdout.any { it.contains(example.error) }
+                } else {
+                    assert function.success
+                    assert function.result == example.expected
+                }
+            }
+        }
+    }
+}

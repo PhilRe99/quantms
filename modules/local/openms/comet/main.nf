@@ -1,3 +1,23 @@
+//required for silac: adds binary modification groups when supplied in the metadata
+def comet_binary_args(meta) {
+
+    if (meta.binarymodifications == null) {
+        return ''
+    }
+
+    def groups = meta.binarymodifications
+
+    if (!(groups instanceof List) || groups.size() != meta.variablemodifications.tokenize(',').size()) {
+        error "Comet binary modifications must match variable modifications for ${meta.mzml_id}"
+    }
+
+    if (groups.any { !(it instanceof Integer) || it < 0 }) {
+        error "Comet binary modification groups must be non-negative integers for ${meta.mzml_id}"
+    }
+
+    return groups ? " -binary_modifications ${groups.join(' ')}" : ''
+}
+
 def comet_binning(meta, width, offset, instrument) {
     def unit = meta.fragmentmasstoleranceunit?.toString()?.trim()?.toLowerCase()
     if (!(unit in ['da', 'ppm'])) {
@@ -57,6 +77,7 @@ process COMET {
 
     script:
     def args = task.ext.args ?: ''
+    def binaryArgs = comet_binary_args(meta)
 
     def width = task.ext.comet_fragment_bin_tol != null ? task.ext.comet_fragment_bin_tol : params.comet_fragment_bin_tol
     def offset = task.ext.comet_fragment_bin_offset != null ? task.ext.comet_fragment_bin_offset : params.comet_fragment_bin_offset
@@ -125,7 +146,7 @@ process COMET {
         -isotope_error ${isoSlashComet} \\
         -precursor_charge $params.min_precursor_charge:$params.max_precursor_charge \\
         -fixed_modifications ${meta.fixedmodifications.tokenize(',').collect { mod -> "'$mod'" }.join(" ") } \\
-        -variable_modifications ${meta.variablemodifications.tokenize(',').collect { mod -> "'$mod'" }.join(" ") } \\
+        -variable_modifications ${meta.variablemodifications.tokenize(',').collect { mod -> "'$mod'" }.join(" ") }${binaryArgs} \\
         -max_variable_mods_in_peptide $params.max_mods \\
         -precursor_mass_tolerance $meta.precursormasstolerance \\
         -precursor_error_units $meta.precursormasstoleranceunit \\
