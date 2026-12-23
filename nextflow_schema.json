@@ -1090,6 +1090,32 @@
             },
             "fa_icon": "fas fa-braille"
         },
+        "protein_quantification_silac": {
+            "title": "Protein Quantification (SILAC)",
+            "type": "object",
+            "description": "",
+            "default": "",
+            "properties": {
+                "silac_targeted_quantification": {
+                    "type": "boolean",
+                    "description": "Perform targeted MS1 quantification of identified peptides without a detected SILAC multiplet.",
+                    "default": true,
+                    "fa_icon": "fas fa-toggle-on"
+                },
+                "silac_allow_undeclared_labels": {
+                    "type": "boolean",
+                    "description": "Allow SILAC isotope modifications to be inferred from the configured chemistry when they are not explicitly declared in the SDRF.",
+                    "default": false,
+                    "fa_icon": "fas fa-toggle-on"
+                },
+                "silac_max_labelled_aas": {
+                    "type": "integer",
+                    "default": 2,
+                    "minimum": 0,
+                    "description": "Maximum number of labelled amino acids per peptide, minus one. For tryptic SILAC experiments, this should generally match allowed_missed_cleavages."
+                }
+            }
+        },
         "quality_control": {
             "title": "Quality control",
             "type": "object",
@@ -1311,6 +1337,9 @@
         },
         {
             "$ref": "#/$defs/protein_quantification_lfq"
+        },
+        {
+            "$ref": "#/$defs/protein_quantification_silac"
         },
         {
             "$ref": "#/$defs/quality_control"

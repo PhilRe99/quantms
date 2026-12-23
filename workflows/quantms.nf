@@ -9,9 +9,10 @@ include { paramsSummaryMultiqc } from '../subworkflows/nf-core/utils_nfcore_pipe
 include { softwareVersionsToYAML } from '../subworkflows/nf-core/utils_nfcore_pipeline'
 include { methodsDescriptionText } from '../subworkflows/local/utils_nfcore_quantms_pipeline'
 
-// Main subworkflows imported from the pipeline TMT, LFQ
+// Main subworkflows imported from the pipeline TMT, LFQ, SILAC
 include { TMT } from './tmt'
 include { LFQ } from './lfq'
+include { SILAC } from './silac'
 
 // SUBWORKFLOW: Consisting of a mix of local and nf-core/modules
 include { INPUT_CHECK } from '../subworkflows/local/input_check/main'
@@ -22,6 +23,7 @@ include { DDA_ID } from '../subworkflows/local/dda_id/main'
 // Modules import from the pipeline
 include { PMULTIQC as SUMMARY_PIPELINE } from '../modules/bigbio/pmultiqc/main'
 include { GENERATE_DECOY_DATABASE } from '../modules/local/openms/generate_decoy_database/main'
+include { RESOLVE_SILAC_CONFIG } from '../modules/local/resolve_silac_config/main'
 
 /*
 ========================================================================================
@@ -57,17 +59,76 @@ workflow QUANTMS {
     )
     ch_versions = ch_versions.mix(CREATE_INPUT_CHANNEL.out.versions)
 
-    // Temporary guard until the SILAC workflow is implemented
-    CREATE_INPUT_CHANNEL.out.ch_meta_config_silac.subscribe {
-        error("SILAC quantification is not yet implemented.")
-    }
+    ch_silac_config_input = CREATE_INPUT_CHANNEL.out.ch_meta_config_silac
+        .first()
+        .map { _run ->
+            if (params.search_engines != 'comet') {
+                error("SILAC currently supports only Comet (--search_engines comet); got '${params.search_engines}'.")
+            }
+            if (params.id_only) {
+                error("ID-only analysis is not supported for SILAC.")
+            }
+            if (params.enable_mod_localization) {
+                error("PTM localization is not supported for SILAC.")
+            }
+            if (params.fdr_level != 'psm_level_fdrs') {
+                error("SILAC requires PSM-level FDR filtering.")
+            }
+            true
+        }
+        .combine(CREATE_INPUT_CHANNEL.out.ch_sdrf_config)
+        .map { _trigger, openms_data -> openms_data }
+
+    //
+    // MODULE: Resolve the SILAC chemistry once per experiment
+    //
+    RESOLVE_SILAC_CONFIG(
+        ch_silac_config_input,
+        CREATE_INPUT_CHANNEL.out.ch_expdesign.first(),
+        INPUT_CHECK.out.ch_input_file.first(),
+        file("${projectDir}/assets/silac_chemistry.json", checkIfExists: true),
+        params.variable_mods,
+        (params.silac_allow_undeclared_labels ?: false).toString().toBoolean()
+    )
+
+    ch_versions = ch_versions.mix(RESOLVE_SILAC_CONFIG.out.versions)
+
+    ch_silac_config = RESOLVE_SILAC_CONFIG.out.silac_config
+        .map { config ->
+            new groovy.json.JsonSlurperClassic().parseText(config.text)
+        }
+
+    // Match each acquisition to its resolved chemistry by SDRF filename.
+    ch_silac_runs = CREATE_INPUT_CHANNEL.out.ch_meta_config_silac
+        .combine(ch_silac_config)
+        .map { meta, spectra, config ->
+            def cfg = config[meta.sdrf_filename]
+
+            if (cfg == null) {
+                error("Missing SILAC configuration for '${meta.sdrf_filename}'")
+            }
+
+            tuple(
+                meta + [
+                    fixedmodifications: cfg.fixed_modifications,
+                    variablemodifications: cfg.variable_modifications,
+                    binarymodifications: cfg.binary_modifications,
+                    silac_labels: cfg.ffm_labels
+                ],
+                spectra
+            )
+        }
 
     //
     // SUBWORKFLOW: File preparation
     //
-    FILE_PREPARATION(
-        CREATE_INPUT_CHANNEL.out.ch_meta_config_iso.mix(CREATE_INPUT_CHANNEL.out.ch_meta_config_lfq)
+
+    ch_input_runs = CREATE_INPUT_CHANNEL.out.ch_meta_config_iso.mix(
+        CREATE_INPUT_CHANNEL.out.ch_meta_config_lfq,
+        ch_silac_runs
     )
+
+    FILE_PREPARATION(ch_input_runs)
 
     ch_versions = ch_versions.mix(FILE_PREPARATION.out.versions)
 
@@ -75,6 +136,7 @@ workflow QUANTMS {
         .branch { item ->
             iso: item[0].labelling_type.contains("tmt") || item[0].labelling_type.contains("itraq")
             lfq: item[0].labelling_type.contains("label free")
+            silac: item[0].labelling_type.contains("SILAC")
         }
         .set { ch_fileprep_result }
     //
@@ -96,9 +158,7 @@ workflow QUANTMS {
     }
 
 
-    CREATE_INPUT_CHANNEL.out.ch_meta_config_iso.mix(
-        CREATE_INPUT_CHANNEL.out.ch_meta_config_lfq
-    ).first()
+    ch_input_runs.first()
         | combine(ch_db_for_decoy_creation)
         | map { item -> item[-1] }
         | set { ch_db_for_decoy_creation_or_null }
@@ -156,6 +216,16 @@ workflow QUANTMS {
         ch_pipeline_results = ch_pipeline_results.mix(LFQ.out.lfq_groups)
         ch_msstats_in = ch_msstats_in.mix(LFQ.out.msstats_in)
         ch_versions = ch_versions.mix(LFQ.out.versions)
+
+        SILAC(
+            ch_fileprep_result.silac,
+            CREATE_INPUT_CHANNEL.out.ch_meta_config_silac,
+            CREATE_INPUT_CHANNEL.out.ch_expdesign,
+            ch_searchengine_in_db
+        )
+        // Use the native OpenMS mzTab for pmultiqc QC until SILAC QPX output is validated for SILAC
+        ch_pipeline_results = ch_pipeline_results.mix(SILAC.out.out_mztab)
+        ch_versions = ch_versions.mix(SILAC.out.versions)
 
     }
 

@@ -1,0 +1,50 @@
+name: ms1_labeled_workflow
+description: Experiment-wide quantification of MS1-labeled peptides and proteins using OpenMS.
+keywords:
+  - SILAC
+  - OpenMS
+  - quantification
+tools:
+  - MS1LabeledWorkflow:
+      description: Quantification of MS1-labeled peptides and proteins across LC-MS acquisitions.
+      homepage: https://openms.de/
+      documentation: https://openms.de/
+input:
+  - labels:
+      type: string
+      description: OpenMS label configuration shared by all acquisitions.
+  - mzmls:
+      type: file
+      description: Ordered input spectra files.
+      pattern: "*.mzML"
+  - id_files:
+      type: file
+      description: PSM-filtered identifications with posterior error probabilities, ordered to match the spectra files.
+      pattern: "*.idparquet"
+  - expdes:
+      type: file
+      description: OpenMS experimental design.
+      pattern: "*.tsv"
+  - fasta:
+      type: file
+      description: Protein database used for identification.
+      pattern: "*.{fasta,fa}"
+output:
+  - out_mztab:
+      type: file
+      description: SILAC peptide and protein quantification results.
+      pattern: "*.mzTab"
+  - out_consensusXML:
+      type: file
+      description: OpenMS consensus features and associated identifications.
+      pattern: "*.consensusXML"
+  - log:
+      type: file
+      description: MS1LabeledWorkflow execution log.
+      pattern: "*.log"
+  - versions:
+      type: file
+      description: Software version information.
+      pattern: "versions.yml"
+authors:
+  - "@PhilRe99"

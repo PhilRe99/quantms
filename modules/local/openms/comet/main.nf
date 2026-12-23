@@ -1,4 +1,4 @@
-//required for silac: adds binary modification groups when supplied in the metadata
+// Required for SILAC: add binary modification groups when supplied in the metadata.
 def comet_binary_args(meta) {
 
     if (meta.binarymodifications == null) {

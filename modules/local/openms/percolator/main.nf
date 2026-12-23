@@ -19,6 +19,7 @@ process PERCOLATOR {
     def args = task.ext.args ?: ''
     def prefix = task.ext.prefix ?: "${meta.mzml_id}"
     def best_per_spectrum_only = params.best_per_spectrum_only ? "-best_per_spectrum_only" : ""
+    def run_fdr_cutoff = task.ext.run_fdr_cutoff != null ? task.ext.run_fdr_cutoff : params.run_fdr_cutoff
 
     """
     OMP_NUM_THREADS=$task.cpus PercolatorAdapter \\
@@ -29,7 +30,7 @@ process PERCOLATOR {
         -decoy_pattern $params.decoy_string \\
         -post_processing_tdc \\
         -score_type pep \\
-        -score:fdr $params.run_fdr_cutoff \\
+        -score:fdr ${run_fdr_cutoff} \\
         ${best_per_spectrum_only} \\
         $args \\
         2>&1 | tee ${id_file.baseName}_percolator.log
