@@ -8,6 +8,7 @@
 // MODULES: Local to the pipeline
 //
 include { MS1_LABELED_WORKFLOW } from '../modules/local/openms/ms1_labeled_workflow/main'
+include { QPX_OPENMSCONSENSUS } from '../modules/bigbio/qpx/openmsconsensus/main'
 
 //
 // SUBWORKFLOWS: Consisting of a mix of local and nf-core/modules
@@ -26,6 +27,7 @@ workflow SILAC {
     ch_file_preparation_results
     ch_expected_runs
     ch_expdesign
+    ch_checked_sdrf
     ch_database_wdecoy
 
     main:
@@ -51,10 +53,19 @@ workflow SILAC {
             tuple(meta, mzml)
         }
 
+    // Gate the search database on SILAC runs so empty SILAC branches do not
+    // trigger shared ID processes such as MSGF_DB_INDEXING on LFQ/TMT runs.
+    ch_silac_database = ch_validated_runs
+        .first()
+        .map { true }
+        .combine(ch_database_wdecoy)
+        .map { _trigger, db -> db }
+        .first()
+
     //
     // SUBWORKFLOWS: ID
     //
-    ID(ch_validated_runs, ch_database_wdecoy, ch_expdesign)
+    ID(ch_validated_runs, ch_silac_database, ch_expdesign)
     ch_software_versions = ch_software_versions.mix(ID.out.versions)
 
     //
@@ -89,13 +100,37 @@ workflow SILAC {
         }
         .combine(ch_expdesign)
 
-    // Reuse the single search database for quantification.
-    MS1_LABELED_WORKFLOW(ch_quant_inputs, ch_database_wdecoy.first())
+    // Reuse the gated search database for quantification and QPX protein annotations.
+    MS1_LABELED_WORKFLOW(ch_quant_inputs, ch_silac_database)
     ch_software_versions = ch_software_versions.mix(MS1_LABELED_WORKFLOW.out.versions)
 
+    //
+    // MODULE: QPX_OPENMSCONSENSUS
+    //
+    // Use the same checked TSV as the chemistry resolver, including for CSV input.
+    ch_consensus_for_qpx = MS1_LABELED_WORKFLOW.out.out_consensusXML
+        .combine(ch_checked_sdrf)
+        .map { consensus, sdrf ->
+            log.warn 'SILAC QPX export is experimental and may contain inconsistent PSM channel links. ' +
+                'Use the native mzTab and consensusXML in quant_tables/ for quantitative analysis.'
+            tuple(consensus, sdrf)
+        }
+    QPX_OPENMSCONSENSUS(
+        ch_consensus_for_qpx,
+        params.accession ?: '',
+        ch_silac_database,
+    )
+    ch_software_versions = ch_software_versions.mix(QPX_OPENMSCONSENSUS.out.versions)
+
+    ID.out.psmrescoring_results
+        .map { _meta, id_file -> id_file }
+        .set { ch_pmultiqc_ids }
+
     emit:
+    ch_pmultiqc_ids  = ch_pmultiqc_ids
     out_mztab        = MS1_LABELED_WORKFLOW.out.out_mztab
     out_consensusXML = MS1_LABELED_WORKFLOW.out.out_consensusXML
+    final_result     = QPX_OPENMSCONSENSUS.out.qpx_dataset
     versions         = ch_software_versions
 }
 

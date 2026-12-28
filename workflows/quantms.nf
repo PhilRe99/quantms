@@ -82,11 +82,15 @@ workflow QUANTMS {
     //
     // MODULE: Resolve the SILAC chemistry once per experiment
     //
+    def silac_chemistry_file = params.silac_chemistry
+        ? file(params.silac_chemistry, checkIfExists: true)
+        : file("${projectDir}/assets/silac_chemistry.json", checkIfExists: true)
+
     RESOLVE_SILAC_CONFIG(
         ch_silac_config_input,
         CREATE_INPUT_CHANNEL.out.ch_expdesign.first(),
         INPUT_CHECK.out.ch_input_file.first(),
-        file("${projectDir}/assets/silac_chemistry.json", checkIfExists: true),
+        silac_chemistry_file,
         params.variable_mods,
         (params.silac_allow_undeclared_labels ?: false).toString().toBoolean()
     )
@@ -221,9 +225,11 @@ workflow QUANTMS {
             ch_fileprep_result.silac,
             CREATE_INPUT_CHANNEL.out.ch_meta_config_silac,
             CREATE_INPUT_CHANNEL.out.ch_expdesign,
+            INPUT_CHECK.out.ch_input_file,
             ch_searchengine_in_db
         )
-        // Use the native OpenMS mzTab for pmultiqc QC until SILAC QPX output is validated for SILAC
+        ch_ids_pmultiqc = ch_ids_pmultiqc.mix(SILAC.out.ch_pmultiqc_ids)
+        // Keep SILAC reporting on mzTab while SILAC QPX export is experimental.
         ch_pipeline_results = ch_pipeline_results.mix(SILAC.out.out_mztab)
         ch_versions = ch_versions.mix(SILAC.out.versions)
 

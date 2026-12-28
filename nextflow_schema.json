@@ -1096,6 +1096,13 @@
             "description": "",
             "default": "",
             "properties": {
+                "silac_chemistry": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "Path to a JSON file mapping SILAC channel names (light, medium, heavy) to isotope label lists. Defaults to assets/silac_chemistry.json.",
+                    "fa_icon": "fas fa-file-code"
+                },
                 "silac_targeted_quantification": {
                     "type": "boolean",
                     "description": "Perform targeted MS1 quantification of identified peptides without a detected SILAC multiplet.",
@@ -1113,6 +1120,39 @@
                     "default": 2,
                     "minimum": 0,
                     "description": "Maximum number of labelled amino acids per peptide, minus one. For tryptic SILAC experiments, this should generally match allowed_missed_cleavages."
+                },
+                "silac_reference_channel": {
+                    "type": "integer",
+                    "default": 1,
+                    "minimum": 1,
+                    "description": "One-based physical SILAC reference channel for ratio calculation (distinct from the TMT reporter name).",
+                    "fa_icon": "fas fa-list-ol"
+                },
+                "silac_min_ratio_count": {
+                    "type": "integer",
+                    "default": 2,
+                    "minimum": 1,
+                    "description": "Minimum number of peptide ratios required before reporting a protein-group ratio.",
+                    "fa_icon": "fas fa-hashtag"
+                },
+                "silac_normalize_ratios": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Also report peptide-median-normalized SILAC channel ratios alongside unnormalized ratios.",
+                    "fa_icon": "fas fa-toggle-off"
+                },
+                "silac_match_between_runs": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Retain unidentified complete SILAC multiplets so cross-run linking can transfer identifications.",
+                    "fa_icon": "fas fa-toggle-off"
+                },
+                "silac_fraction_aggregation": {
+                    "type": "string",
+                    "default": "sum",
+                    "enum": ["sum", "best"],
+                    "description": "How fractions of one fraction group are combined in MS1LabeledWorkflow (`sum` or `best`).",
+                    "fa_icon": "fas fa-layer-group"
                 }
             }
         },
